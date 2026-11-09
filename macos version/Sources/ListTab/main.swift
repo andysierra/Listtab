@@ -78,6 +78,16 @@ if args.contains("--list") {
     exit(0)
 }
 
+// --focus=TEXTO: salta a la primera ventana cuyo titulo contiene TEXTO (prueba de cambio de Space).
+if let f = args.first(where: { $0.hasPrefix("--focus=") }) {
+    guard AXIsProcessTrusted() else { print("Sin permiso de Accesibilidad"); exit(1) }
+    let q = String(f.dropFirst("--focus=".count))
+    guard let w = Windows.list().first(where: { $0.title.contains(q) }) else { print("no hay ventana con '\(q)'"); exit(2) }
+    Windows.focus(w); RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+    print("frente: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")")
+    exit(0)
+}
+
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate

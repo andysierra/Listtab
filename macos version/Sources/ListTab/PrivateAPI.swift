@@ -16,3 +16,27 @@ func setNativeCommandTabEnabled(_ enabled: Bool) {
     CGSSetSymbolicHotKeyEnabled(1, enabled)
     CGSSetSymbolicHotKeyEnabled(2, enabled)
 }
+
+// --- Ventanas de otros Spaces (escritorios y pantalla completa) ---
+
+/// AXUIElement a partir de un token remoto (pid + id interno). El atributo kAXWindows solo devuelve
+/// las ventanas del Space actual; con esto se encuentran las de los demas Spaces (tecnica de AltTab).
+@_silgen_name("_AXUIElementCreateWithRemoteToken")
+func _AXUIElementCreateWithRemoteToken(_ data: CFData) -> Unmanaged<AXUIElement>?
+
+@_silgen_name("CGSMainConnectionID")
+func CGSMainConnectionID() -> Int32
+
+/// Spaces en los que vive cada ventana. mask 7 = todos. Vacio = ventana fantasma (sin Space).
+@_silgen_name("CGSCopySpacesForWindows")
+func CGSCopySpacesForWindows(_ cid: Int32, _ mask: Int32, _ wids: CFArray) -> Unmanaged<CFArray>?
+
+/// Trae al frente un proceso y una ventana concreta, cambiando de Space si hace falta.
+@_silgen_name("_SLPSSetFrontProcessWithOptions") @discardableResult
+func _SLPSSetFrontProcessWithOptions(_ psn: inout ProcessSerialNumber, _ wid: CGWindowID, _ mode: UInt32) -> CGError
+
+@_silgen_name("SLPSPostEventRecordTo") @discardableResult
+func SLPSPostEventRecordTo(_ psn: inout ProcessSerialNumber, _ bytes: inout UInt8) -> CGError
+
+@_silgen_name("GetProcessForPID") @discardableResult
+func GetProcessForPID(_ pid: pid_t, _ psn: inout ProcessSerialNumber) -> OSStatus

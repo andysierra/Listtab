@@ -32,7 +32,9 @@ a paid tier. I only wanted the list. So I built exactly that: nothing more.
   where releasing ⌘ takes you.
 - **No scrolling, ever** (almost). The rows shrink as needed so *every* window is visible. A list that hides
   3 of your 10 windows behind a scrollbar is lying to you.
-- Includes minimized windows. Quick ⌘Tab taps switch instantly with no flicker (the panel appears after 100 ms).
+- **Every window of every Space**: other desktops, full-screen apps (a full-screen video no longer hides
+  the rest, nor vanishes from the list) and minimized windows. Apps hidden with ⌘H are not listed. Picking one jumps to its Space.
+- Quick ⌘Tab taps switch instantly with no flicker (the panel appears after 100 ms). Minimized windows included. Quick ⌘Tab taps switch instantly with no flicker (the panel appears after 100 ms).
 - Menu bar icon with *Open at login* and *Quit & restore ⌘Tab*. No Dock icon.
 
 <p align="center"><img src="images/panel-many.png" width="640" alt="23 windows, all visible without scrolling"></p>
@@ -78,8 +80,8 @@ That setting **survives a crash**. If the app is force-killed and ⌘Tab stops w
 
 ## Limitations (v0.1)
 
-- Lists windows of the **current Space** (plus minimized ones). Other Spaces need private SkyLight APIs; not done yet.
-- It relies on two private macOS functions (`_AXUIElementGetWindow`, `CGSSetSymbolicHotKeyEnabled`).
+- It relies on private macOS functions (`_AXUIElementGetWindow`, `CGSSetSymbolicHotKeyEnabled`, and for
+  other Spaces `_AXUIElementCreateWithRemoteToken`, `CGSCopySpacesForWindows` and SkyLight's `_SLPSSetFrontProcessWithOptions`).
   They have been stable for years, but Apple can break them in any release.
 - Tested on macOS 26 (Tahoe), Apple Silicon only. Intel and macOS 14–15 are untested.
 - No search yet.
@@ -89,10 +91,10 @@ That setting **survives a crash**. If the app is force-killed and ⌘Tab stops w
 | Piece | File | Technique |
 |---|---|---|
 | ⌘Tab / ⌘⇧Tab | `Keyboard.swift` | Carbon hotkey + native shortcut disabled; passive tap for ⌘ release; active HID tap only while open |
-| Window list & order | `Windows.swift` | Accessibility API for titles; `CGWindowList` z-order for recency |
+| Window list & order | `Windows.swift` | Accessibility API for titles; `CGWindowList` z-order for recency; windows of other Spaces found by AX remote token (cached) |
 | State machine | `Switcher.swift` | begin / step / commit / cancel, 100 ms delayed panel |
 | UI | `PanelView.swift` | `NSPanel` + SwiftUI list; row height adapts so everything fits |
-| Private API shims | `PrivateAPI.swift` | two `@_silgen_name` declarations |
+| Private API shims | `PrivateAPI.swift` | `@_silgen_name` declarations (links the private SkyLight framework) |
 
 ## Developing
 
@@ -103,6 +105,7 @@ Create `~/.listtab-debug` to log every decision to `~/Library/Logs/ListTab.log`.
 ListTab --login-on / --login-off     # start at login without the menu
 ListTab --selftest                   # reproduce the per-window MRU scenario with real windows
 ListTab --list                       # print the windows the switcher would show
+ListTab --focus=TEXT                 # jump to the first window whose title contains TEXT (Space switch test)
 ListTab --show                       # open the panel for 6 s without installing shortcuts
 ListTab --show --demo --count=23     # fake windows on a neutral backdrop (used for these screenshots)
 tools/screenshots.sh                 # regenerate images/

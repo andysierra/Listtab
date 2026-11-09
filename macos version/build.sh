@@ -4,8 +4,12 @@
 #      ./build.sh install    -> ademas copia a ~/Applications
 set -e
 cd "${0:A:h}"
-swift build -c release --arch arm64 --arch x86_64   # binario universal (Apple Silicon + Intel)
-BIN=.build/apple/Products/Release/ListTab
+# Binario universal (Apple Silicon + Intel). Cada arquitectura por separado + lipo: `--arch a --arch b`
+# exige xcbuild (Xcode completo); asi basta con las Command Line Tools.
+swift build -c release --triple arm64-apple-macosx14.0
+swift build -c release --triple x86_64-apple-macosx14.0
+BIN=.build/ListTab-universal
+lipo -create -output "$BIN" .build/arm64-apple-macosx/release/ListTab .build/x86_64-apple-macosx/release/ListTab
 APP=build/ListTab.app
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS"
 mkdir -p "$APP/Contents/Resources"
@@ -20,7 +24,7 @@ cat > "$APP/Contents/Info.plist" <<PL
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleExecutable</key><string>ListTab</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.1</string>
+  <key>CFBundleShortVersionString</key><string>0.1.2</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
 </dict></plist>
