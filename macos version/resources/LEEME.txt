@@ -24,4 +24,4 @@ SI PIERDES EL ⌘TAB NATIVO (la app se cerro a la fuerza):
   /Applications/ListTab.app/Contents/MacOS/ListTab --restore-native
 
 MUESTRA TODAS LAS VENTANAS de todos los escritorios (Spaces), las de pantalla completa,
-y las minimizadas (las apps ocultas con ⌘H no salen). Al elegir una, salta a su escritorio.
+las minimizadas y las de apps ocultas con ⌘H. Al elegir una, salta a su escritorio.

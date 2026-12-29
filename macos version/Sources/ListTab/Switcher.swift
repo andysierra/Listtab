@@ -9,27 +9,45 @@ final class Switcher {
     init() {
         model.onClose = { [weak self] index, quitApp in self?.close(at: index, quitApp: quitApp) }
         model.onPick = { [weak self] index in self?.pick(index) }
+        WindowStore.shared.onChange = { [weak self] in self?.merge() }
     }
+
+    /// Deja listos en memoria la lista y el panel, para que el Mac no los mande a swap entre usos.
+    func keepWarm() {
+        guard !active else { return }
+        model.items = Windows.list()
+        panel.layout(count: model.items.count)
+    }
+
+    /// Ventanas cerradas desde la lista hace un instante: no reaparecen hasta releer el estado real.
+    private var closing: Set<CGWindowID> = []
+    private var isDemo = false
     private(set) var active = false
     private var showWork: DispatchWorkItem?
     private var releaseWatch: Timer?
 
     /// Se llama al pulsar ⌘Tab / ⌘⇧Tab estando inactivo.
     func begin(reverse: Bool, demo: [SwitchWindow]? = nil, select: Int? = nil) {
+        let t0 = DispatchTime.now().uptimeNanoseconds
         let wins = demo ?? Windows.list()
         guard !wins.isEmpty else { return }
         model.items = wins
         model.selected = select ?? (wins.count > 1 ? (reverse ? wins.count - 1 : 1) : 0)
         active = true
+        isDemo = demo != nil
+        closing = []
+        Log.write("lista en \((DispatchTime.now().uptimeNanoseconds - t0) / 1000) µs")
         Log.write("begin sel=\(model.selected) :: " + wins.prefix(5).map { "\($0.windowID)[\($0.appName):\($0.title)]" }.joined(separator: " | "))
         Keyboard.shared.setActive(true)
         // Panel con retardo: un ⌘Tab rapido cambia de ventana sin parpadeo.
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.active else { return }
             self.panel.show(count: self.model.items.count)
+            Log.write("panel a los \((DispatchTime.now().uptimeNanoseconds - t0) / 1_000_000) ms")
         }
         showWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
+        if !isDemo { WindowStore.shared.refreshAll() }   // lo que cambie entra por merge()
 
         // Red de seguridad: si el evento "soltar ⌘" se pierde (toque muy rapido, evento sintetico),
         // el panel quedaria abierto para siempre. Se consulta el estado real del teclado.
@@ -75,28 +93,46 @@ final class Switcher {
 
         if quitApp {
             NSRunningApplication(processIdentifier: target.pid)?.terminate()
+            closing.formUnion(model.items.filter { $0.pid == target.pid }.map { $0.windowID })
             model.items.removeAll { $0.pid == target.pid }
         } else {
             Windows.close(target)
+            closing.insert(target.windowID)
             model.items.remove(at: index)
         }
         reselect(keeping: keepID, fallback: index)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.refresh() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self, self.active else { return }
+            self.closing = []
+            WindowStore.shared.refresh(target.pid)
+        }
     }
 
-    /// Relee las ventanas reales manteniendo la seleccion sobre la misma ventana.
-    private func refresh() {
-        guard active else { return }
+    /// Mete en la lista abierta lo que acaba de cambiar, sin reordenar lo que el usuario ya esta viendo.
+    private func merge() {
+        guard active, !isDemo else { return }
+        let fresh = Windows.list().filter { !closing.contains($0.windowID) }
+        let byID = Dictionary(fresh.map { ($0.windowID, $0) }, uniquingKeysWith: { a, _ in a })
+        var items = model.items.compactMap { byID[$0.windowID] }
+        var present = Set(items.map { $0.windowID })
+        for (i, w) in fresh.enumerated() where present.insert(w.windowID).inserted {
+            let before = i > 0 ? items.firstIndex { $0.windowID == fresh[i - 1].windowID } : nil
+            items.insert(w, at: before.map { $0 + 1 } ?? 0)
+        }
+        let same = items.count == model.items.count && zip(items, model.items).allSatisfy {
+            $0.windowID == $1.windowID && $0.title == $1.title && $0.minimized == $1.minimized
+        }
         let keepID = model.items.indices.contains(model.selected) ? model.items[model.selected].windowID : nil
-        model.items = Windows.list()
-        reselect(keeping: keepID, fallback: model.selected)
+        let resized = items.count != model.items.count
+        model.items = items   // aunque se vean igual: los elementos de Accesibilidad pueden ser nuevos
+        if !same { reselect(keeping: keepID, fallback: model.selected, resize: resized) }
     }
 
-    private func reselect(keeping id: CGWindowID?, fallback: Int) {
+    private func reselect(keeping id: CGWindowID?, fallback: Int, resize: Bool = true) {
         guard !model.items.isEmpty else { cancel(); return }
         if let id, let i = model.items.firstIndex(where: { $0.windowID == id }) { model.selected = i }
         else { model.selected = min(max(fallback, 0), model.items.count - 1) }
-        panel.show(count: model.items.count)   // reajusta alto y tamano de fila
+        if resize, panel.isVisible { panel.show(count: model.items.count) }   // reajusta alto y tamano de fila
     }
 
     private func end() {

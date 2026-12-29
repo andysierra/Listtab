@@ -25,7 +25,7 @@ if args.contains("--selftest-close") {
     guard AXIsProcessTrusted() else { print("Sin permiso de Accesibilidad"); exit(1) }
     func pump(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
     let editPID = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.TextEdit").first?.processIdentifier
-    func edits() -> [SwitchWindow] { Windows.list().filter { $0.pid == editPID } }
+    func edits() -> [SwitchWindow] { Windows.freshList().filter { $0.pid == editPID } }
     let before = edits()
     guard before.count >= 2 else { print("hacen falta 2 ventanas de TextEdit (hay \(before.count))"); exit(2) }
     Windows.close(before[0]); pump(1.0)
@@ -44,14 +44,14 @@ if args.contains("--selftest") {
     guard AXIsProcessTrusted() else { print("Sin permiso de Accesibilidad"); exit(1) }
     func pump(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
     Recency.shared.start(); pump(0.5)
-    let l = Windows.list()
+    let l = Windows.freshList()
     let yazis = l.filter { $0.appName == "iTerm2" && $0.title.hasPrefix("yazi") }
     guard yazis.count >= 2, let c = l.first(where: { $0.appName == "Google Chrome" }) else {
         print("faltan ventanas (2 de iTerm 'yazi…' y 1 de Chrome)"); exit(2)
     }
     let a = yazis[0], b = yazis[1]
     for w in [b, c, a] { Windows.focus(w); pump(1.5) }
-    let r = Windows.list().prefix(3).map { $0.windowID }
+    let r = Windows.freshList().prefix(3).map { $0.windowID }
     print("esperado: A=\(a.windowID) Chrome=\(c.windowID) B=\(b.windowID)")
     print("obtenido: \(Array(r))")
     let ok = r == [a.windowID, c.windowID, b.windowID]
@@ -65,16 +65,29 @@ if let t = args.first(where: { $0.hasPrefix("--track") }) {
     let secs = Double(t.split(separator: "=").last ?? "") ?? 8
     Recency.shared.start()
     RunLoop.main.run(until: Date().addingTimeInterval(secs))
-    for (i, w) in Windows.list().enumerated() { print("\(i)\t\(w.appName)\t\(w.title)") }
+    for (i, w) in Windows.freshList().enumerated() { print("\(i)\t\(w.appName)\t\(w.title)") }
     exit(0)
 }
 
 // --list: imprime las ventanas que veria el switcher (prueba sin teclado).
 if args.contains("--list") {
     guard AXIsProcessTrusted() else { print("Sin permiso de Accesibilidad"); exit(1) }
-    for (i, w) in Windows.list().enumerated() {
+    for (i, w) in Windows.freshList().enumerated() {
         print("\(i)\t\(w.appName)\t\(w.title)\(w.minimized ? "\t[minimizada]" : "")")
     }
+    exit(0)
+}
+
+// --bench: cuanto tarda la lista que se arma al pulsar ⌘Tab (sin consultar a las apps).
+if args.contains("--bench") {
+    guard AXIsProcessTrusted() else { print("Sin permiso de Accesibilidad"); exit(1) }
+    Priority.raise()
+    let n = Windows.freshList().count
+    let ms = (0..<50).map { _ -> Double in
+        let t = DispatchTime.now().uptimeNanoseconds; _ = Windows.list(); usleep(10_000 / 2)
+        return Double(DispatchTime.now().uptimeNanoseconds - t) / 1e6 - 5
+    }.sorted()
+    print(String(format: "%d ventanas  mediana %.1f ms  max %.1f ms", n, ms[25], ms[49]))
     exit(0)
 }
 
@@ -82,7 +95,7 @@ if args.contains("--list") {
 if let f = args.first(where: { $0.hasPrefix("--focus=") }) {
     guard AXIsProcessTrusted() else { print("Sin permiso de Accesibilidad"); exit(1) }
     let q = String(f.dropFirst("--focus=".count))
-    guard let w = Windows.list().first(where: { $0.title.contains(q) }) else { print("no hay ventana con '\(q)'"); exit(2) }
+    guard let w = Windows.freshList().first(where: { $0.title.contains(q) }) else { print("no hay ventana con '\(q)'"); exit(2) }
     Windows.focus(w); RunLoop.main.run(until: Date().addingTimeInterval(1.5))
     print("frente: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")")
     exit(0)

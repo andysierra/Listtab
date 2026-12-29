@@ -142,7 +142,15 @@ final class SwitcherPanel {
         panel.contentView = fx
     }
 
+    var isVisible: Bool { panel.isVisible }
+
     func show(count: Int) {
+        layout(count: count)
+        panel.orderFrontRegardless()
+    }
+
+    /// Coloca y maqueta el panel sin mostrarlo.
+    func layout(count: Int) {
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main ?? NSScreen.screens[0]
         let n = CGFloat(max(count, 1))
@@ -154,7 +162,7 @@ final class SwitcherPanel {
         let f = screen.frame
         panel.setFrame(NSRect(x: f.midX - Self.width / 2, y: f.midY - height / 2,
                               width: Self.width, height: height), display: true)
-        panel.orderFrontRegardless()
+        panel.contentView?.layoutSubtreeIfNeeded()
     }
 
     var frame: NSRect { panel.frame }

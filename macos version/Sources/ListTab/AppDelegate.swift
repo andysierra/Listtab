@@ -5,10 +5,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let switcher = Switcher()
     private var statusItem: NSStatusItem!
     private var retry: Timer?
+    private var warm: Timer?
     private let demo = CommandLine.arguments.contains("--show")
     private var backdrop: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Priority.raise()
         Keyboard.shared.switcher = switcher
         setupMenu()
         setupSignals()
@@ -43,6 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if Keyboard.shared.install() {
             retry?.invalidate()
             Recency.shared.start()   // MRU por ventana: necesita Accesibilidad, igual que el teclado
+            warm = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.switcher.keepWarm() }
+            warm?.tolerance = 3
         }
     }
 

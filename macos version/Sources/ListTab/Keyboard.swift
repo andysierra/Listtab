@@ -24,6 +24,9 @@ final class Keyboard {
             tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,
             eventsOfInterest: CGEventMask(1 << CGEventType.flagsChanged.rawValue),
             callback: { _, type, event, _ in
+                if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                    if let t = Keyboard.shared.flagsTap { CGEvent.tapEnable(tap: t, enable: true) }
+                }
                 if type == .flagsChanged, !event.flags.contains(.maskCommand) {
                     DispatchQueue.main.async { Keyboard.shared.switcher.commit() }
                 }
